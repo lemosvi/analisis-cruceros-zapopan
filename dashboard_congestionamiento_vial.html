@@ -1,0 +1,215 @@
+
+<h2 class="sr-only">Dashboard de Congestionamiento Vial — Análisis por crucero y horario</h2>
+
+<style>
+  .dash { font-family: var(--font-sans); padding: 0 0 2rem; }
+  .header { margin-bottom: 1.5rem; }
+  .header h1 { font-size: 20px; font-weight: 500; color: var(--color-text-primary); margin: 0 0 4px; }
+  .header p { font-size: 13px; color: var(--color-text-secondary); margin: 0; }
+  .filters { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 1.25rem; align-items: center; }
+  .filter-label { font-size: 13px; color: var(--color-text-secondary); }
+  .filter-btn { border: 0.5px solid var(--color-border-secondary); background: var(--color-background-primary); color: var(--color-text-secondary); border-radius: var(--border-radius-md); padding: 5px 14px; font-size: 13px; cursor: pointer; transition: all .15s; }
+  .filter-btn.active { border-color: #185FA5; color: #185FA5; background: #E6F1FB; font-weight: 500; }
+  .search-wrap { margin-bottom: 1rem; }
+  .search-wrap input { width: 100%; box-sizing: border-box; border: 0.5px solid var(--color-border-secondary); border-radius: var(--border-radius-md); padding: 8px 14px; font-size: 14px; background: var(--color-background-secondary); color: var(--color-text-primary); }
+  .meta { font-size: 13px; color: var(--color-text-secondary); margin-bottom: 1rem; }
+  .metrics { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 1.5rem; }
+  .metric-card { background: var(--color-background-secondary); border-radius: var(--border-radius-md); padding: 12px 14px; }
+  .metric-label { font-size: 12px; color: var(--color-text-secondary); margin-bottom: 4px; }
+  .metric-value { font-size: 22px; font-weight: 500; color: var(--color-text-primary); }
+  .metric-value.critico { color: #A32D2D; }
+  .metric-value.alto { color: #854F0B; }
+  .metric-value.medio { color: #3B6D11; }
+  .crucero-card { background: var(--color-background-primary); border: 0.5px solid var(--color-border-tertiary); border-radius: var(--border-radius-lg); padding: 1rem 1.25rem; margin-bottom: 12px; }
+  .crucero-header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 12px; }
+  .crucero-name { font-size: 14px; font-weight: 500; color: var(--color-text-primary); max-width: 65%; }
+  .badge { font-size: 11px; padding: 3px 10px; border-radius: var(--border-radius-md); font-weight: 500; }
+  .badge.critico { background: #FCEBEB; color: #A32D2D; }
+  .badge.alto { background: #FAEEDA; color: #854F0B; }
+  .badge.medio { background: #EAF3DE; color: #3B6D11; }
+  .badge.bajo { background: #E6F1FB; color: #185FA5; }
+  .badge-total { font-size: 11px; color: var(--color-text-secondary); margin-left: 8px; }
+  .bar-row { display: flex; align-items: flex-end; gap: 3px; height: 64px; margin-bottom: 8px; }
+  .bar-wrap { display: flex; flex-direction: column; align-items: center; flex: 1; height: 100%; justify-content: flex-end; }
+  .bar { width: 100%; border-radius: 3px 3px 0 0; min-height: 2px; transition: opacity .15s; cursor: default; }
+  .bar.lvl-critico { background: #E24B4A; }
+  .bar.lvl-alto { background: #EF9F27; }
+  .bar.lvl-medio { background: #639922; }
+  .bar.lvl-bajo { background: #378ADD; }
+  .bar.lvl-none { background: var(--color-border-tertiary); }
+  .bar-label { font-size: 9px; color: var(--color-text-tertiary); margin-top: 3px; }
+  .stats-row { display: flex; gap: 16px; font-size: 12px; color: var(--color-text-secondary); margin-bottom: 8px; }
+  .stats-row span b { font-weight: 500; }
+  .stats-row .c { color: #E24B4A; font-weight: 500; }
+  .stats-row .a { color: #EF9F27; font-weight: 500; }
+  .schedule { font-size: 12px; }
+  .sch-row { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; flex-wrap: wrap; }
+  .sch-label { color: var(--color-text-secondary); min-width: 240px; font-weight: 500; }
+  .sch-pill { padding: 2px 8px; border-radius: 99px; font-size: 11px; font-weight: 500; }
+  .sch-pill.critico { background: #FCEBEB; color: #A32D2D; }
+  .sch-pill.alto { background: #FAEEDA; color: #854F0B; }
+  .sch-pill.medio { background: #EAF3DE; color: #3B6D11; }
+  .pico { font-size: 12px; color: var(--color-text-secondary); margin-top: 4px; }
+  .legend { display: flex; gap: 16px; margin-bottom: 1.25rem; flex-wrap: wrap; font-size: 12px; color: var(--color-text-secondary); }
+  .legend-item { display: flex; align-items: center; gap: 5px; }
+  .legend-dot { width: 10px; height: 10px; border-radius: 2px; }
+</style>
+
+<div class="dash">
+  <div class="header">
+    <h1>Congestionamiento Vial — Cruceros Zapopan</h1>
+    <p>Análisis de alertas por crucero y franja horaria · 20 cruceros monitoreados</p>
+  </div>
+
+  <div class="search-wrap">
+    <input type="text" id="search" placeholder="Buscar crucero..." oninput="renderCards()" />
+  </div>
+
+  <div class="filters">
+    <span class="filter-label">Filtrar:</span>
+    <button class="filter-btn active" onclick="setFilter('todos', this)">Todos</button>
+    <button class="filter-btn" onclick="setFilter('critico', this)">Crítico</button>
+    <button class="filter-btn" onclick="setFilter('alto', this)">Alto</button>
+    <button class="filter-btn" onclick="setFilter('medio', this)">Medio/Bajo</button>
+  </div>
+
+  <div class="metrics">
+    <div class="metric-card"><div class="metric-label">Total cruceros</div><div class="metric-value" id="m-total">20</div></div>
+    <div class="metric-card"><div class="metric-label">Críticos (≥41)</div><div class="metric-value critico" id="m-critico">—</div></div>
+    <div class="metric-card"><div class="metric-label">Nivel alto (26–40)</div><div class="metric-value alto" id="m-alto">—</div></div>
+    <div class="metric-card"><div class="metric-label">Total alertas</div><div class="metric-value" id="m-alertas">—</div></div>
+  </div>
+
+  <div class="legend">
+    <div class="legend-item"><div class="legend-dot" style="background:#E24B4A"></div>Crítico 41–60</div>
+    <div class="legend-item"><div class="legend-dot" style="background:#EF9F27"></div>Alto 26–40</div>
+    <div class="legend-item"><div class="legend-dot" style="background:#639922"></div>Medio 11–25</div>
+    <div class="legend-item"><div class="legend-dot" style="background:#378ADD"></div>Bajo 0–10</div>
+  </div>
+
+  <div class="meta" id="meta-count">Mostrando 20 de 20 cruceros</div>
+  <div id="cards"></div>
+</div>
+
+<script>
+const HOURS = ['05:00','06:00','07:00','08:00','09:00','10:00','11:00','12:00','13:00','14:00','15:00','16:00','17:00','18:00','19:00','20:00','21:00'];
+const RAW = [
+  {name:'Av. Vallarta & Av. del Bajío', data:[0,29,27,19,16,12,14,15,21,26,11,13,11,21,20,6,8], total:269},
+  {name:'Av. Juan Gil Preciado & Av. Guadalajara', data:[3,29,23,16,11,9,13,11,9,12,10,6,13,22,17,17,13], total:234},
+  {name:'Av. Juan Gil Preciado & Arco del Triunfo', data:[1,61,60,45,20,25,23,11,22,32,33,36,26,57,42,22,12], total:528},
+  {name:'Av. Patria & Calz. del Federalismo', data:[0,0,7,11,0,2,2,1,5,0,1,0,1,1,2,0,0], total:33},
+  {name:'Periférico & Av. Aviación', data:[1,19,30,46,27,8,12,13,22,27,18,18,39,45,21,8,3], total:357},
+  {name:'Av. Aurelio Ortega & Av. Juan Pablo II', data:[0,15,32,50,36,10,5,11,19,25,20,10,14,21,24,35,19], total:346},
+  {name:'Periférico & Av. Santa Margarita', data:[0,18,36,32,22,11,10,7,21,36,22,19,24,24,24,33,15], total:354},
+  {name:'Periférico & Av. Tabachines', data:[0,18,27,20,16,20,12,14,26,30,27,23,31,39,38,39,31], total:411},
+  {name:'Av. Santa Margarita & Av. Aviación', data:[0,15,15,15,8,19,10,8,12,15,17,14,24,12,9,18,7], total:218},
+  {name:'Av. Adolfo López Mateos & Av. 18 de Marzo', data:[1,5,34,44,20,9,10,12,23,20,20,9,19,41,47,33,14], total:361},
+  {name:'Av. Acueducto & Prol. Acueducto', data:[0,10,19,21,21,20,18,16,19,19,11,21,20,10,13,23,2], total:263},
+  {name:'Periférico & Carr. a Saltillo', data:[0,0,16,19,3,6,2,6,12,8,10,5,10,27,25,28,4], total:181},
+  {name:'Periférico & Av. Parres Arias', data:[0,3,9,10,8,4,5,4,13,12,14,10,12,28,27,16,7], total:182},
+  {name:'Av. Juan Gil Preciado & Av. Aviación', data:[1,21,26,14,3,5,10,9,6,10,17,17,18,31,27,47,29], total:291},
+  {name:'Av. Juan Gil Preciado & Av. Dr. Ángel Leaño', data:[2,24,30,27,11,9,5,3,9,14,11,8,8,13,18,21,8], total:221},
+  {name:'Av. Aviación & Paseo Solares', data:[0,6,35,11,10,4,2,2,12,16,5,7,16,18,14,7,5], total:170},
+  {name:'Prol. Av. Guadalupe & Prol. Av. Mariano Otero', data:[0,4,4,0,1,1,0,3,2,0,0,0,0,2,3,1,0], total:21},
+  {name:'Av. Mariano Otero & C. Francisco I. Madero', data:[0,2,10,6,6,1,2,5,3,6,3,3,7,11,6,7,2], total:80},
+  {name:'Av. Valle de los Molinos & Carr. a Colotlán', data:[3,0,6,1,1,0,0,0,0,0,0,0,0,0,0,1,0], total:12},
+  {name:'Av. Enrique Ladrón de Guevara & Aracely Souza', data:[0,2,6,16,3,6,5,4,5,12,8,9,6,16,27,10,2], total:137},
+];
+
+function lvl(v) {
+  if (v >= 41) return 'critico';
+  if (v >= 26) return 'alto';
+  if (v >= 11) return 'medio';
+  if (v > 0) return 'bajo';
+  return 'none';
+}
+function cruceroLevel(d) {
+  const mx = Math.max(...d.data);
+  return lvl(mx);
+}
+
+let activeFilter = 'todos';
+
+function setFilter(f, btn) {
+  activeFilter = f;
+  document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  renderCards();
+}
+
+function renderCards() {
+  const q = document.getElementById('search').value.toLowerCase();
+  let list = RAW.filter(c => c.name.toLowerCase().includes(q));
+  if (activeFilter !== 'todos') {
+    list = list.filter(c => {
+      const cl = cruceroLevel(c);
+      if (activeFilter === 'critico') return cl === 'critico';
+      if (activeFilter === 'alto') return cl === 'alto';
+      if (activeFilter === 'medio') return cl === 'medio' || cl === 'bajo';
+      return true;
+    });
+  }
+  document.getElementById('meta-count').textContent = `Mostrando ${list.length} de ${RAW.length} cruceros`;
+
+  const critCount = list.filter(c => cruceroLevel(c) === 'critico').length;
+  const altCount = list.filter(c => cruceroLevel(c) === 'alto').length;
+  const totAlertas = list.reduce((a,c) => a + c.total, 0);
+  document.getElementById('m-total').textContent = list.length;
+  document.getElementById('m-critico').textContent = critCount;
+  document.getElementById('m-alto').textContent = altCount;
+  document.getElementById('m-alertas').textContent = totAlertas.toLocaleString('es-MX');
+
+  const container = document.getElementById('cards');
+  container.innerHTML = '';
+  list.forEach(c => {
+    const maxVal = Math.max(...c.data);
+    const cl = cruceroLevel(c);
+    const critHrs = c.data.map((v,i) => v >= 41 ? HOURS[i] : null).filter(Boolean);
+    const altHrs = c.data.map((v,i) => v >= 26 && v < 41 ? HOURS[i] : null).filter(Boolean);
+    const medHrs = c.data.map((v,i) => v >= 11 && v < 26 ? HOURS[i] : null).filter(Boolean);
+    const picoIdx = c.data.indexOf(maxVal);
+
+    const labelMap = {critico:'Crítico',alto:'Alto',medio:'Medio',bajo:'Bajo',none:'Sin datos'};
+    const card = document.createElement('div');
+    card.className = 'crucero-card';
+
+    let barsHtml = '<div class="bar-row">';
+    c.data.forEach((v, i) => {
+      const pct = maxVal > 0 ? (v / 60) * 100 : 0;
+      const l = lvl(v);
+      barsHtml += `<div class="bar-wrap"><div class="bar lvl-${l}" style="height:${Math.max(pct,2)}%" title="${HOURS[i]}: ${v}"></div><div class="bar-label">${HOURS[i].split(':')[0]}</div></div>`;
+    });
+    barsHtml += '</div>';
+
+    const critPills = critHrs.map(h => `<span class="sch-pill critico">${h}</span>`).join('');
+    const altPills = altHrs.map(h => `<span class="sch-pill alto">${h}</span>`).join('');
+    const medPills = medHrs.map(h => `<span class="sch-pill medio">${h}</span>`).join('');
+
+    let schedHtml = '';
+    if (critPills) schedHtml += `<div class="sch-row"><span class="sch-label">Personal obligatorio (nivel crítico ≥41):</span>${critPills}</div>`;
+    if (altPills) schedHtml += `<div class="sch-row"><span class="sch-label">Personal recomendado (nivel alto 26–40):</span>${altPills}</div>`;
+    if (medPills) schedHtml += `<div class="sch-row"><span class="sch-label">Monitoreo / guardia (nivel medio 11–25):</span>${medPills}</div>`;
+
+    card.innerHTML = `
+      <div class="crucero-header">
+        <div class="crucero-name">${c.name}</div>
+        <div style="display:flex;align-items:center;gap:6px;">
+          <span class="badge ${cl}">${labelMap[cl]}</span>
+          <span class="badge-total">${c.total} alertas</span>
+        </div>
+      </div>
+      ${barsHtml}
+      <div class="stats-row">
+        <span>Horas críticas: <b class="c">${critHrs.length}</b></span>
+        <span>Horas altas: <b class="a">${altHrs.length}</b></span>
+        <span>Máximo: <b>${maxVal} alertas</b></span>
+      </div>
+      <div class="schedule">${schedHtml}</div>
+      <div class="pico">Pico máximo: <b>${HOURS[picoIdx]}</b> con ${maxVal} alertas.</div>
+    `;
+    container.appendChild(card);
+  });
+}
+
+renderCards();
+</script>
